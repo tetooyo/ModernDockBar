@@ -2,7 +2,7 @@
 #import <QuartzCore/QuartzCore.h>
 
 // ===== Настройки внешнего вида (можно менять под себя) =====
-static const CGFloat kDockBottomLift = 14.0;   // На сколько поднять док вверх
+static const CGFloat kDockBottomLift = 28.0;   // На сколько поднять док вверх
 static const CGFloat kDockSideInset  = 24.0;   // Отступ дока слева и справа
 static const CGFloat kDockCorner     = 26.0;   // Радиус закругления дока
 
