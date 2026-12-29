@@ -1,0 +1,9 @@
+Package: com.tetooyo.moderndockbar
+Name: ModernDockBar
+Version: 1.0.0
+Architecture: iphoneos-arm
+Depends: mobilesubstrate, firmware (>= 9.0)
+Description: Floating rounded dock and Home Indicator bar for iPad (iOS 9)
+Maintainer: tetooyo
+Author: tetooyo
+Section: Tweaks
