@@ -16,6 +16,9 @@ static const CGFloat kBarBottomGap   = 8.0;    // Отступ полосы от
 - (UIView *)dockView;
 @end
 
+@interface SBDockView : UIView
+@end
+
 @interface MDBHomeBarViewController : UIViewController
 @property (nonatomic, strong) UIView *pillView;
 @end
