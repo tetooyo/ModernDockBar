@@ -1,7 +1,8 @@
 #import <UIKit/UIKit.h>
 #import <QuartzCore/QuartzCore.h>
+#import <math.h>
 
-// ===== Настройки внешнего вида (можно менять под себя) =====
+// ===== Настройки внешнего вида =====
 static const CGFloat kDockBottomLift = 28.0;   // На сколько поднять док вверх
 static const CGFloat kDockSideInset  = 24.0;   // Отступ дока слева и справа
 static const CGFloat kDockCorner     = 26.0;   // Радиус закругления дока
@@ -9,68 +10,67 @@ static const CGFloat kDockCorner     = 26.0;   // Радиус закругле�
 static const CGFloat kBarWidth       = 220.0;  // Ширина белой полосы
 static const CGFloat kBarHeight      = 5.0;    // Толщина белой полосы
 static const CGFloat kBarBottomGap   = 8.0;    // Отступ полосы от нижнего края
-// ===========================================================
+// ===================================
 
-@interface SBDockView : UIView {
-    UIView *_backgroundView;
-}
+@interface SBRootFolderView : UIView
+- (UIView *)dockView;
 @end
 
-static UIWindow *gHomeBarWindow = nil;
-static UIView *gHomeBarPill = nil;
+@interface MDBHomeBarViewController : UIViewController
+@property (nonatomic, strong) UIView *pillView;
+@end
 
-static void MDBUpdateHomeBarFrame(void) {
-    if (!gHomeBarWindow || !gHomeBarPill) return;
-    CGRect screen = [UIScreen mainScreen].bounds;
-    gHomeBarWindow.frame = screen;
+@implementation MDBHomeBarViewController
 
-    CGFloat w = MIN(kBarWidth, screen.size.width * 0.45);
-    gHomeBarPill.frame = CGRectMake(
-        (screen.size.width - w) * 0.5,
-        screen.size.height - kBarBottomGap - kBarHeight,
+- (void)viewDidLoad {
+    [super viewDidLoad];
+    self.view.backgroundColor = [UIColor clearColor];
+    self.view.userInteractionEnabled = NO;
+
+    self.pillView = [[UIView alloc] initWithFrame:CGRectZero];
+    self.pillView.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.9];
+    self.pillView.autoresizingMask = UIViewAutoresizingNone;
+    self.pillView.layer.shadowColor = [UIColor blackColor].CGColor;
+    self.pillView.layer.shadowOpacity = 0.28;
+    self.pillView.layer.shadowRadius = 2.0;
+    self.pillView.layer.shadowOffset = CGSizeMake(0.0, 1.0);
+    [self.view addSubview:self.pillView];
+}
+
+- (void)viewDidLayoutSubviews {
+    [super viewDidLayoutSubviews];
+    CGRect b = self.view.bounds;
+    CGFloat w = MIN(kBarWidth, b.size.width * 0.45);
+    self.pillView.frame = CGRectMake(
+        (b.size.width - w) * 0.5,
+        b.size.height - kBarBottomGap - kBarHeight,
         w,
         kBarHeight
     );
-    gHomeBarPill.layer.cornerRadius = kBarHeight * 0.5;
+    self.pillView.layer.cornerRadius = kBarHeight * 0.5;
 }
 
-static void MDBSetupHomeBar(void) {
-    if (gHomeBarWindow) {
-        MDBUpdateHomeBarFrame();
-        return;
-    }
+- (BOOL)shouldAutorotate {
+    return YES;
+}
 
-    CGRect screen = [UIScreen mainScreen].bounds;
-    gHomeBarWindow = [[UIWindow alloc] initWithFrame:screen];
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations {
+    return UIInterfaceOrientationMaskAll;
+}
+
+@end
+
+static UIWindow *gHomeBarWindow = nil;
+
+static void MDBSetupHomeBar(void) {
+    if (gHomeBarWindow) return;
+
+    gHomeBarWindow = [[UIWindow alloc] initWithFrame:[UIScreen mainScreen].bounds];
     gHomeBarWindow.backgroundColor = [UIColor clearColor];
     gHomeBarWindow.userInteractionEnabled = NO;
     gHomeBarWindow.windowLevel = UIWindowLevelStatusBar + 10.0;
+    gHomeBarWindow.rootViewController = [[MDBHomeBarViewController alloc] init];
     gHomeBarWindow.hidden = NO;
-
-    gHomeBarPill = [[UIView alloc] initWithFrame:CGRectZero];
-    gHomeBarPill.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.9];
-    gHomeBarPill.layer.shadowColor = [UIColor blackColor].CGColor;
-    gHomeBarPill.layer.shadowOpacity = 0.28;
-    gHomeBarPill.layer.shadowRadius = 2.0;
-    gHomeBarPill.layer.shadowOffset = CGSizeMake(0.0, 1.0);
-    gHomeBarPill.autoresizingMask =
-        UIViewAutoresizingFlexibleLeftMargin |
-        UIViewAutoresizingFlexibleRightMargin |
-        UIViewAutoresizingFlexibleTopMargin;
-
-    [gHomeBarWindow addSubview:gHomeBarPill];
-    MDBUpdateHomeBarFrame();
-
-    // Обновлять позицию полосы при повороте iPad
-    [[NSNotificationCenter defaultCenter] addObserverForName:UIDeviceOrientationDidChangeNotification
-                                                      object:nil
-                                                       queue:[NSOperationQueue mainQueue]
-                                                  usingBlock:^(NSNotification *note) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.15 * NSEC_PER_SEC)),
-                       dispatch_get_main_queue(), ^{
-            MDBUpdateHomeBarFrame();
-        });
-    }];
 }
 
 %hook SpringBoard
@@ -84,29 +84,51 @@ static void MDBSetupHomeBar(void) {
 
 %end
 
-%hook SBDockView
+%hook SBRootFolderView
 
-- (void)setFrame:(CGRect)frame {
-    // Сдвигаем только когда система ставит док у нижнего края, чтобы не улетал вверх
-    CGFloat screenH = self.superview ? self.superview.bounds.size.height : [UIScreen mainScreen].bounds.size.height;
-    CGFloat screenW = self.superview ? self.superview.bounds.size.width  : [UIScreen mainScreen].bounds.size.width;
+- (void)layoutSubviews {
+    %orig;
 
-    if (frame.size.width > screenW * 0.8 && CGRectGetMaxY(frame) >= screenH - 2.0) {
-        frame.origin.x += kDockSideInset;
-        frame.size.width -= kDockSideInset * 2.0;
-        frame.origin.y -= kDockBottomLift;
+    UIView *dock = nil;
+    if ([self respondsToSelector:@selector(dockView)]) {
+        dock = [self dockView];
+    } else {
+        @try {
+            dock = [self valueForKey:@"_dockView"];
+        } @catch (NSException *e) {
+            dock = nil;
+        }
     }
 
-    %orig(frame);
+    if (!dock) return;
+
+    CGRect df = dock.frame;
+    CGFloat targetX = kDockSideInset;
+    CGFloat targetW = self.bounds.size.width - (kDockSideInset * 2.0);
+    CGFloat targetY = self.bounds.size.height - df.size.height - kDockBottomLift;
+
+    if (fabs(df.origin.x - targetX) > 0.5 ||
+        fabs(df.size.width - targetW) > 0.5 ||
+        fabs(df.origin.y - targetY) > 0.5) {
+        dock.frame = CGRectMake(targetX, targetY, targetW, df.size.height);
+    }
+
+    dock.layer.cornerRadius = kDockCorner;
+    dock.clipsToBounds = YES;
+    dock.layer.masksToBounds = YES;
 }
+
+%end
+
+%hook SBDockView
 
 - (void)layoutSubviews {
     %orig;
 
     self.layer.cornerRadius = kDockCorner;
     self.clipsToBounds = YES;
+    self.layer.masksToBounds = YES;
 
-    // Закругляем сам фон дока (_backgroundView)
     UIView *bg = nil;
     @try {
         bg = [self valueForKey:@"_backgroundView"];
